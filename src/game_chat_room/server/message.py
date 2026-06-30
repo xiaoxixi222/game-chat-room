@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .main import Player
+
+
+class MessageFeature(Enum):
+    ONLY_OPEN_EYES = auto()
+
+
+@dataclass
+class Message:
+    player: Player
+    feature: tuple[MessageFeature, ...] = tuple()
+
+
+@dataclass
+class SpeakMessage(Message):
+    context: str = ""
+
+
+@dataclass
+class GestureMessage(Message):
+    context: str = ""
+    feature = (MessageFeature.ONLY_OPEN_EYES,)
+
+
+@dataclass
+class OpenEyesMessage(Message):
+    feature = (MessageFeature.ONLY_OPEN_EYES,)
+
+
+@dataclass
+class CloseEyesMessage(Message):
+    feature = (MessageFeature.ONLY_OPEN_EYES,)
+
+
+@dataclass
+class AddPlayerMessage(Message): ...
+
+
+@dataclass
+class RemovePlayerMessage(Message):
+    reason: str | None = ''
+
+
+__all__ = [
+    "Message",
+    "SpeakMessage",
+    "GestureMessage",
+    "OpenEyesMessage",
+    "CloseEyesMessage",
+    "AddPlayerMessage",
+    "RemovePlayerMessage",
+    "MessageFeature",
+]

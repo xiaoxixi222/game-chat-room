@@ -4,7 +4,11 @@ version = "0.1.0"
 description = "AI-assisted game chat room for Werewolf-style social deduction games"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "gevent>=26.5.0",
+    "python-socketio>=5.16.3",
+    "types-gevent>=26.4.0.20260518",
+]
 
 [dependency-groups]
 dev = [
@@ -15,6 +19,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-html>=4.2.0",
     "pytest-mock>=3.15.1",
+    "python-socketio-stubs>=5.16.3.0.20260618",
     "ruff>=0.15.20",
 ]
 
@@ -29,8 +34,16 @@ select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "RET"]
 strict = true
 python_version = "3.14"
 exclude = ['\.venv/?']
+explicit_package_bases = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "-v --cov=src --cov-report=term-missing --html=reports/test-report.html"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

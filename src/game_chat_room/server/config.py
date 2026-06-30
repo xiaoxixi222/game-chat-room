@@ -1,0 +1,32 @@
+IP = "127.0.0.1"
+PORT = 9876
+
+ALLOWED_OPERATIONS_COMMON = {
+    "open_eyes",
+    "close_eyes",
+    "speak",
+    "gesture",
+    "join_room",
+    "leave_room",
+}
+ALLOWED_OPERATIONS_ADMIN = ALLOWED_OPERATIONS_COMMON | {
+    "kick_user",
+    "random",
+}
+ALLOWED_OPERATIONS_OWNER = ALLOWED_OPERATIONS_ADMIN | {
+    "set_alias",
+    "change_right",
+    "close_room",
+    "set_room_name",
+}
+
+MANAGER_MATHED = {
+    "join_room",
+    "leave_room",
+    "kick_user",
+    "close_room",
+    "change_right",
+    "set_alias",
+    "set_room_name",
+    "random",
+}
