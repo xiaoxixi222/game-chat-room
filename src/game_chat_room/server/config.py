@@ -6,6 +6,7 @@ ALLOWED_OPERATIONS_BYSTANDER = {
     "join_room",
     "get_room",
     "create_room",
+    "status",
 }
 ALLOWED_OPERATIONS_COMMON = {
     "open_eyes",
@@ -13,6 +14,7 @@ ALLOWED_OPERATIONS_COMMON = {
     "speak",
     "gesture",
     "leave_room",
+    "status",
 }
 ALLOWED_OPERATIONS_ADMIN = ALLOWED_OPERATIONS_COMMON | {
     "kick_user",
@@ -25,7 +27,7 @@ ALLOWED_OPERATIONS_OWNER = ALLOWED_OPERATIONS_ADMIN | {
     "set_room_name",
 }
 
-MANAGER_MATHED = {
+MANAGER_METHODS = {
     "join_room",
     "leave_room",
     "kick_user",

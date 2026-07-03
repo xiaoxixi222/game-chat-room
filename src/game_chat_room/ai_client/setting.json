@@ -1,0 +1,8 @@
+{
+    "name": "AI Client",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_url": "http://localhost:5000/v1",
+    "api_key": "your_api_key_here", 
+    "model": "deepseek-flash",
+    "prompt": "你应该进入1房间"
+}

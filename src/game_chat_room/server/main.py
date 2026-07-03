@@ -21,7 +21,7 @@ from .config import (
     ALLOWED_OPERATIONS_COMMON,
     ALLOWED_OPERATIONS_OWNER,
     IP,
-    MANAGER_MATHED,
+    MANAGER_METHODS,
     PORT,
 )
 from .message import (
@@ -136,7 +136,7 @@ class Connection:
                 )
                 continue
 
-            if op_type in MANAGER_MATHED:
+            if op_type in MANAGER_METHODS:
                 if op_type == "join_room":
                     self.manager.join_room(self.player, args[0] if args else "")
                 elif op_type == "leave_room":
@@ -260,6 +260,7 @@ class Connection:
                 "source": sign.source,
             },
             default=self.manager.process_class,
+            ensure_ascii=False,
         )
         self.manager.send_message(self.sid, data)
 
@@ -552,6 +553,23 @@ class Player:
             return
         self.room.add_message(GestureMessage(self, context=context))
         return
+
+    def status(self) -> dict[str, str | None]:
+        """
+        获取玩家状态
+        """
+        room_name = self.room.name if self.room else None
+        rights_name = (
+            self.room.get_player_rights(self).name
+            if self.room
+            else Rights.BYSTANDER.name
+        )
+        return {
+            "name": self.name,
+            "alias": self.alias,
+            "room": room_name,
+            "rights": rights_name,
+        }
 
 
 def main() -> None:
