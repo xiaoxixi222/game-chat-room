@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .main import Player
@@ -16,6 +16,22 @@ class MessageFeature(Enum):
 class Message:
     player: Player
     feature: tuple[MessageFeature, ...] = tuple()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "type": "Message",
+            "data": {
+                "type": self.__class__.__name__,
+                "data": {
+                    k: getattr(self, k)
+                    for k in dir(self)
+                    if not k.startswith("_")
+                    and not callable(getattr(self, k))
+                    and k != "to_dict"
+                    and k != "feature"
+                },
+            },
+        }
 
 
 @dataclass
@@ -45,7 +61,7 @@ class AddPlayerMessage(Message): ...
 
 @dataclass
 class RemovePlayerMessage(Message):
-    reason: str | None = ''
+    reason: str | None = ""
 
 
 __all__ = [

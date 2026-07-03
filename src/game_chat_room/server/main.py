@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import random
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -9,11 +11,13 @@ from datetime import datetime
 from enum import Enum, auto
 from typing import Any, Literal
 
+import gevent
 import socketio
 from gevent import pywsgi
 
 from .config import (
     ALLOWED_OPERATIONS_ADMIN,
+    ALLOWED_OPERATIONS_BYSTANDER,
     ALLOWED_OPERATIONS_COMMON,
     ALLOWED_OPERATIONS_OWNER,
     IP,
@@ -37,6 +41,32 @@ manager_logger = logging.getLogger("game_chat_room.server.manager")
 room_logger = logging.getLogger("game_chat_room.server.room")
 player_logger = logging.getLogger("game_chat_room.server.player")
 conn_logger = logging.getLogger("game_chat_room.server.connection")
+
+
+class _LowerLevelFormatter(logging.Formatter):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._label = os.environ.get("LOG_LABEL", "")
+
+    def format(self, record: logging.LogRecord) -> str:
+        record.levelname = record.levelname.lower()
+        msg = super().format(record)
+        return f"{self._label}{msg}" if self._label else msg
+
+
+_fmt = _LowerLevelFormatter(
+    fmt="%(asctime)s.%(msecs)03d [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+
+_handler = logging.StreamHandler()
+_handler.setFormatter(_fmt)
+logger.addHandler(_handler)
+
+os.makedirs("log", exist_ok=True)
+_file_handler = logging.FileHandler("log/server.log", encoding="utf-8")
+_file_handler.setFormatter(_fmt)
+logger.addHandler(_file_handler)
 
 
 class Rights(Enum):
@@ -65,15 +95,20 @@ class Connection:
         return hash(self.sid)
 
     def handler(self, data: dict[str, list[dict[str, list[Any]]]]) -> None:
+        # {"operations":[{"type":"speak", "args":["hello"]}]}
         operations = data.get("operations", [])
         if self.player.room is None:
-            conn_logger.warning("Player is not in a room.")
-            return
-        right = self.player.room.get_player_rights(self.player)
+            right = Rights.BYSTANDER
+        else:
+            right = self.player.room.get_player_rights(self.player)
         results = {}
         for i, operation in enumerate(operations):
             op_type = operation.get("type")
             args = operation.get("args", [])
+            conn_logger.info(
+                f"Processing operation {op_type} with args {args} "
+                f"for player {self.player.client_id} with rights {right}"
+            )
 
             if not isinstance(op_type, str):
                 conn_logger.warning(f"Operation type is not a string: {op_type}")
@@ -88,6 +123,10 @@ class Connection:
                 (op_type in ALLOWED_OPERATIONS_COMMON and right == Rights.COMMON)
                 or (op_type in ALLOWED_OPERATIONS_ADMIN and right == Rights.ADMIN)
                 or (op_type in ALLOWED_OPERATIONS_OWNER and right == Rights.OWNER)
+                or (
+                    op_type in ALLOWED_OPERATIONS_BYSTANDER
+                    and right == Rights.BYSTANDER
+                )
             ):
                 conn_logger.warning(f"Unknown operation type: {op_type}")
                 results[f"{op_type}_{i}"] = Sign(
@@ -168,7 +207,16 @@ class Connection:
                             Sign("info", f"Room renamed to {args[0]}", "set_room_name")
                         )
                 elif op_type == "random":
-                    self.player.append_sign(Sign("info", "random", "random"))
+                    self.player.append_sign(Sign("info", random.random(), "random"))
+                elif op_type == "get_room":
+                    self.player.append_sign(
+                        Sign("info", list(self.manager.rooms.keys()), f"{op_type}_{i}")
+                    )
+                elif op_type == "create_room":
+                    room = self.manager.create_room(args[0] if args else "")
+                    self.manager.join_room(self.player, room.name)
+                    self.player.room.rights[self.player.client_id] = Rights.OWNER
+                    self.player.append_sign(Sign("info", room.name, f"{op_type}_{i}"))
                 else:
                     manager_logger.warning(
                         f"Operation {op_type} is not implemented in manager."
@@ -213,7 +261,7 @@ class Connection:
             },
             default=self.manager.process_class,
         )
-        self.manager.sio.emit("sign", data, room=self.player.client_id)
+        self.manager.send_message(self.sid, data)
 
 
 class Manager:
@@ -246,6 +294,14 @@ class Manager:
                 )
                 self.sio.disconnect(sid)
                 return
+            for conn in self.connections.values():
+                if conn.player.client_id == client_id:
+                    manager_logger.warning(
+                        f"Client {sid} attempted to connect with"
+                        f" an already connected id: {client_id}"
+                    )
+                    self.sio.disconnect(sid)
+                    return
             manager_logger.info(f"Client {sid} provided auth id: {client_id}")
             if client_id in self.players:
                 manager_logger.info(
@@ -290,13 +346,12 @@ class Manager:
             manager_logger.error(f"Error from {sid}: {data}")
 
         self.server = pywsgi.WSGIServer((IP, PORT), self.app)
+
+    def start(self) -> None:
         self.server.start()
 
-    def create_room(self) -> Room:
-        """
-        创建房间
-        """
-        room = Room()
+    def create_room(self, name: str = "") -> Room:
+        room = Room() if not name else Room(name)
         self.rooms[room.name] = room
         return room
 
@@ -305,6 +360,12 @@ class Manager:
         获取房间
         """
         return self.rooms.get(name)
+
+    def get_all_rooms(self) -> list[Room]:
+        """
+        获取所有房间
+        """
+        return list(self.rooms.values())
 
     def remove_room(self, name: str) -> None:
         """
@@ -350,6 +411,8 @@ class Manager:
         """
         if isinstance(obj, Player):
             return {"type": "Player", "data": {"name": obj.name, "alias": obj.alias}}
+        if isinstance(obj, Message):
+            return obj.to_dict()
         raise TypeError(f"Object of type {obj.__class__.__name__}")
 
     def send_message(self, sid: str, message: str) -> None:
@@ -489,3 +552,18 @@ class Player:
             return
         self.room.add_message(GestureMessage(self, context=context))
         return
+
+
+def main() -> None:
+    manager = Manager()
+    try:
+        logger.info("start server")
+        manager.start()
+        print("crtl+c end")
+        gevent.wait()
+    except KeyboardInterrupt:
+        print("end")
+
+
+if __name__ == "__main__":
+    main()

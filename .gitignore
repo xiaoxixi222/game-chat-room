@@ -38,3 +38,10 @@ htmlcov/
 # tmp
 tmp_*
 *_tmp.*
+
+
+
+# logs
+*.log
+log/
+logs/

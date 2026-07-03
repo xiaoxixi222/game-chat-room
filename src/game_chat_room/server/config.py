@@ -1,12 +1,17 @@
 IP = "127.0.0.1"
 PORT = 9876
 
+ALLOWED_OPERATIONS_BYSTANDER = {
+    "random",
+    "join_room",
+    "get_room",
+    "create_room",
+}
 ALLOWED_OPERATIONS_COMMON = {
     "open_eyes",
     "close_eyes",
     "speak",
     "gesture",
-    "join_room",
     "leave_room",
 }
 ALLOWED_OPERATIONS_ADMIN = ALLOWED_OPERATIONS_COMMON | {
@@ -29,4 +34,6 @@ MANAGER_MATHED = {
     "set_alias",
     "set_room_name",
     "random",
+    "get_room",
+    "create_room",
 }
