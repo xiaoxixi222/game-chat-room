@@ -27,6 +27,8 @@ ALLOWED_OPERATIONS_OWNER = ALLOWED_OPERATIONS_ADMIN | {
     "set_room_name",
 }
 
+RECORDS_DIR = "records"
+
 MANAGER_METHODS = {
     "join_room",
     "leave_room",

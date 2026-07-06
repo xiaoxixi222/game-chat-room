@@ -54,9 +54,14 @@ class AIClient(Client):
         while not self.queue.empty():
             messages.append(self.queue.get())
         if messages:
-            prompt = "\n".join(messages) + f"\n你的记忆有{'\n'.join(
-                    [f'{m[0]}: {m[1]}' for m in self.memories],
-                )}\n" f"请根据这些信息进行回复。"
+            prompt = (
+                "\n".join(messages) + f"\n你的记忆有{
+                    '\n'.join(
+                        [f'{m[0]}: {m[1]}' for m in self.memories],
+                    )
+                }\n"
+                f"请根据这些信息进行回复。"
+            )
             while True:
                 response = self.ai_model.response(prompt)
                 try:

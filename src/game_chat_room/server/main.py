@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, auto
-from typing import Any, Literal
+from typing import IO, Any, Literal
 
 import gevent
 import socketio
@@ -23,6 +23,7 @@ from .config import (
     IP,
     MANAGER_METHODS,
     PORT,
+    RECORDS_DIR,
 )
 from .message import (
     AddPlayerMessage,
@@ -84,6 +85,16 @@ class Sign:
     time: datetime = field(default_factory=datetime.now)
 
 
+@dataclass
+class OperationRecord:
+    time: datetime
+    player_name: str
+    op_type: str
+    args: list[Any]
+    thinking: str | None
+    result: Any
+
+
 class Connection:
     def __init__(self, player: Player, sid: str, manager: Manager) -> None:
         self.player: Player = player
@@ -94,9 +105,12 @@ class Connection:
     def __hash__(self) -> int:
         return hash(self.sid)
 
-    def handler(self, data: dict[str, list[dict[str, list[Any]]]]) -> None:
+    def handler(self, data: dict[str, list[dict[str, list[Any]]] | str]) -> None:
         # {"operations":[{"type":"speak", "args":["hello"]}]}
         operations = data.get("operations", [])
+        if not isinstance(operations, list):
+            print(f"Invalid operations format: {operations}")
+            return
         if self.player.room is None:
             right = Rights.BYSTANDER
         else:
@@ -241,12 +255,24 @@ class Connection:
                 continue
             try:
                 result = method(*args)
-                results[f"{op_type}_{i}"] = Sign("info", result, f"{op_type}_{i}")
+                sign = Sign("info", result, f"{op_type}_{i}")
+                results[f"{op_type}_{i}"] = sign
             except Exception as e:
                 conn_logger.error(
                     f"Error executing {op_type}_{i} with args {args}: {e}"
                 )
-                results[f"{op_type}_{i}"] = Sign("error", str(e), f"{op_type}_{i}")
+                sign = Sign("error", str(e), f"{op_type}_{i}")
+                results[f"{op_type}_{i}"] = sign
+
+        if self.player.room is not None:
+            thinking = data.get("thinking")
+            if not isinstance(thinking, str):
+                thinking = None
+            self.player.room.add_record_input(
+                player_name=self.player.name,
+                operations=json.dumps(operations, ensure_ascii=False),
+                thinking=thinking,
+            )
 
         for sign in results:
             self.player.append_sign(results[sign])
@@ -259,9 +285,11 @@ class Connection:
                 "context": sign.context,
                 "source": sign.source,
             },
-            default=self.manager.process_class,
+            default=Manager.process_class,
             ensure_ascii=False,
         )
+        if self.player.room is not None:
+            self.player.room.add_record_output(self.player.name, sign)
         self.manager.send_message(self.sid, data)
 
 
@@ -373,10 +401,12 @@ class Manager:
         移除房间
         """
         if name in self.rooms:
-            for p in self.rooms[name].players:
-                self.rooms[name].remove_player(p, "close_room")
+            room = self.rooms[name]
+            room.close_records()
+            for p in room.players:
+                room.remove_player(p, "close_room")
             del self.rooms[name]
-            manager_logger.info(f"Room removed: {name}")
+            manager_logger.info(f"Room removed: {name}, records saved")
         else:
             manager_logger.warning(f"Attempted to remove non-existent room: {name}")
 
@@ -406,7 +436,8 @@ class Manager:
         player.room.remove_player(player)
         player.append_sign(Sign("info", f"Left room {room_name}.", "leave_room"))
 
-    def process_class(self, obj: Any) -> Any:
+    @classmethod
+    def process_class(cls, obj: Any) -> Any:
         """
         处理类对象
         """
@@ -422,6 +453,15 @@ class Manager:
         """
         self.sio.emit("message", message, to=sid)
 
+    def close(self) -> None:
+        """
+        关闭服务器
+        """
+        self.server.stop()
+        for room in self.rooms.values():
+            self.remove_room(room.name)
+        manager_logger.info("Server stopped.")
+
 
 class Room:
     players: list[Player]
@@ -432,6 +472,7 @@ class Room:
         self.name = name if name is not None else f"Room-{uuid.uuid4().hex}"
         self.players = []
         self.rights = {}
+        self._record_file: IO[str] | None = None
 
     def add_message(self, message: Message) -> None:
         """
@@ -490,6 +531,69 @@ class Room:
             return
         self.rights[player.client_id] = rights
 
+    def add_record_input(
+        self,
+        player_name: str,
+        operations: str,
+        thinking: str | None,
+    ) -> None:
+        if self._record_file is None:
+            os.makedirs(RECORDS_DIR, exist_ok=True)
+            timestamp = datetime.now().strftime(r"%Y%m%d_%H%M%S")
+            filename = f"{self.name}_{timestamp}.jsonl"
+            self._record_file = open(  # noqa: SIM115
+                os.path.join(RECORDS_DIR, filename),
+                "a",
+                encoding="utf-8",
+            )
+        record = [
+            player_name,
+            "input",
+            {
+                "time": datetime.now().isoformat(),
+                "operations": operations,
+                "thinking": thinking,
+            },
+        ]
+        self._record_file.write(
+            json.dumps(record, ensure_ascii=False, default=str) + "\n"
+        )
+        self._record_file.flush()
+
+    def add_record_output(
+        self,
+        player_name: str,
+        sign: Sign,
+    ) -> None:
+        if self._record_file is None:
+            os.makedirs(RECORDS_DIR, exist_ok=True)
+            timestamp = datetime.now().strftime(r"%Y%m%d_%H%M%S")
+            filename = f"{self.name}_{timestamp}.jsonl"
+            self._record_file = open(  # noqa: SIM115
+                os.path.join(RECORDS_DIR, filename),
+                "a",
+                encoding="utf-8",
+            )
+        record = [
+            player_name,
+            "output",
+            {
+                "time": sign.time.isoformat(),
+                "level": sign.level,
+                "context": sign.context,
+                "source": sign.source,
+            },
+        ]
+        self._record_file.write(
+            json.dumps(record, ensure_ascii=False, default=Manager.process_class) + "\n"
+        )
+        self._record_file.flush()
+
+    def close_records(self) -> None:
+        if self._record_file is not None:
+            self._record_file.close()
+            self._record_file = None
+
 
 class Player:
     is_open_eyes: bool = True
@@ -500,11 +604,11 @@ class Player:
     def __init__(
         self, name: str = "", alias: str = "", client_id: str | None = None
     ) -> None:
-        self.name = name
-        self.alias = alias
-        self.client_id = client_id
+        self.name: str = name
+        self.alias: str = alias
+        self.client_id: str | None = client_id
         self.sign: list[Sign] = []
-        self.room = None
+        self.room: Room | None = None
         self.append_sign: Callable[[Sign], None] = lambda sign: self.sign.append(sign)
 
     def open_eyes(self) -> list[Player]:
@@ -580,6 +684,7 @@ def main() -> None:
         print("crtl+c end")
         gevent.wait()
     except KeyboardInterrupt:
+        manager.close()
         print("end")
 
 

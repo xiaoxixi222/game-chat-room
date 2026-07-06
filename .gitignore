@@ -45,3 +45,6 @@ tmp_*
 *.log
 log/
 logs/
+
+# game records
+records/
