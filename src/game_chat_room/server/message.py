@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Any
 
@@ -42,17 +42,23 @@ class SpeakMessage(Message):
 @dataclass
 class GestureMessage(Message):
     context: str = ""
-    feature = (MessageFeature.ONLY_OPEN_EYES,)
+    feature: tuple[MessageFeature, ...] = field(
+        default=(MessageFeature.ONLY_OPEN_EYES,)
+    )
 
 
 @dataclass
 class OpenEyesMessage(Message):
-    feature = (MessageFeature.ONLY_OPEN_EYES,)
+    feature: tuple[MessageFeature, ...] = field(
+        default=(MessageFeature.ONLY_OPEN_EYES,)
+    )
 
 
 @dataclass
 class CloseEyesMessage(Message):
-    feature = (MessageFeature.ONLY_OPEN_EYES,)
+    feature: tuple[MessageFeature, ...] = field(
+        default=(MessageFeature.ONLY_OPEN_EYES,)
+    )
 
 
 @dataclass
