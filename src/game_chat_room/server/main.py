@@ -29,6 +29,7 @@ from .message import (
     AddPlayerMessage,
     CloseEyesMessage,
     GestureMessage,
+    GetCardMessage,
     Message,
     MessageFeature,
     OpenEyesMessage,
@@ -231,6 +232,94 @@ class Connection:
                     self.manager.join_room(self.player, room.name)
                     self.player.room.rights[self.player.client_id] = Rights.OWNER
                     self.player.append_sign(Sign("info", room.name, f"{op_type}_{i}"))
+                elif op_type == "deal_cards":
+                    if self.player.room is None:
+                        self.player.append_sign(
+                            Sign("error", "Not in a room.", "deal_cards")
+                        )
+                    elif not args:
+                        self.player.append_sign(
+                            Sign("error", "No cards provided.", "deal_cards")
+                        )
+                    else:
+                        if args[0] == "random":
+                            rest = args[1:]
+                            if "--" in rest:
+                                split_idx = rest.index("--")
+                                player_names = rest[:split_idx]
+                                roles = rest[split_idx + 1:]
+                            else:
+                                player_names = [
+                                    p.name for p in self.player.room.players
+                                ]
+                                roles = rest
+                            if len(roles) != len(player_names):
+                                n_players = len(player_names)
+                                self.player.append_sign(
+                                    Sign(
+                                        "error",
+                                        f"Need {n_players} roles, got {len(roles)}.",
+                                        "deal_cards",
+                                    )
+                                )
+                            else:
+                                random.shuffle(roles)
+                                cards = dict(
+                                    zip(player_names, roles, strict=False)
+                                )
+                                self.player.room.roles.update(cards)
+                                assigned = ", ".join(
+                                    f"{k}->{v}" for k, v in cards.items()
+                                )
+                                self.player.append_sign(
+                                    Sign(
+                                        "info",
+                                        f"Cards dealt: {assigned}",
+                                        "deal_cards",
+                                    )
+                                )
+                                for player in self.player.room.players:
+                                    if player.name in cards:
+                                        msg = GetCardMessage(
+                                            player, role=cards[player.name]
+                                        )
+                                        player.append_sign(
+                                            Sign("message", msg, "deal_cards")
+                                        )
+                        else:
+                            if len(args) == 1:
+                                try:
+                                    cards = json.loads(args[0])
+                                except json.JSONDecodeError:
+                                    cards = None
+                            else:
+                                cards = {}
+                                for j in range(0, len(args), 2):
+                                    cards[args[j]] = args[j + 1]
+                            if not isinstance(cards, dict):
+                                self.player.append_sign(
+                                    Sign("error", "Invalid card format.", "deal_cards")
+                                )
+                            else:
+                                self.player.room.roles.update(cards)
+                                assigned = ", ".join(
+                                    f"{k}->{v}" for k, v in cards.items()
+                                )
+                                self.player.append_sign(
+                                    Sign(
+                                        "info",
+                                        f"Cards dealt: {assigned}",
+                                        "deal_cards",
+                                    )
+                                )
+                                for player in self.player.room.players:
+                                    if player.name in cards:
+                                        msg = GetCardMessage(
+                                            player, role=cards[player.name]
+                                        )
+                                        player.append_sign(
+                                            Sign("message", msg, "deal_cards")
+                                        )
                 else:
                     manager_logger.warning(
                         f"Operation {op_type} is not implemented in manager."
@@ -270,7 +359,7 @@ class Connection:
                 thinking = None
             self.player.room.add_record_input(
                 player_name=self.player.name,
-                operations=json.dumps(operations, ensure_ascii=False),
+                operations=operations,
                 thinking=thinking,
             )
 
@@ -402,9 +491,9 @@ class Manager:
         """
         if name in self.rooms:
             room = self.rooms[name]
-            room.close_records()
             for p in room.players:
                 room.remove_player(p, "close_room")
+            room.close_records()
             del self.rooms[name]
             manager_logger.info(f"Room removed: {name}, records saved")
         else:
@@ -458,7 +547,7 @@ class Manager:
         关闭服务器
         """
         self.server.stop()
-        for room in self.rooms.values():
+        for room in list(self.rooms.values()):
             self.remove_room(room.name)
         manager_logger.info("Server stopped.")
 
@@ -472,6 +561,7 @@ class Room:
         self.name = name if name is not None else f"Room-{uuid.uuid4().hex}"
         self.players = []
         self.rights = {}
+        self.roles: dict[str, str] = {}
         self._record_file: IO[str] | None = None
 
     def add_message(self, message: Message) -> None:
@@ -534,7 +624,7 @@ class Room:
     def add_record_input(
         self,
         player_name: str,
-        operations: str,
+        operations: list[Any],
         thinking: str | None,
     ) -> None:
         if self._record_file is None:
@@ -657,6 +747,14 @@ class Player:
             return
         self.room.add_message(GestureMessage(self, context=context))
         return
+
+    def get_my_role(self) -> str | None:
+        """
+        获取自己的角色
+        """
+        if not self.room:
+            return None
+        return self.room.roles.get(self.name)
 
     def status(self) -> dict[str, str | None]:
         """

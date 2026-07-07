@@ -9,6 +9,9 @@ import openai
 
 from game_chat_room.client.main import Client
 
+CLIENT_METHODS = [
+    "get_memory",
+]
 
 class AIClient(Client):
     def __init__(self) -> None:
@@ -40,7 +43,7 @@ class AIClient(Client):
             self.sio.wait()
         except KeyboardInterrupt:
             self.sio.disconnect()
-            print("AI Client interrupted")
+            self.ai_model.print_usage()
 
     def on_message(self, data: str) -> None:
         self.queue.put(data)
@@ -55,7 +58,7 @@ class AIClient(Client):
             messages.append(self.queue.get())
         if messages:
             prompt = (
-                "\n".join(messages) + f"\n你的记忆有{
+                "\n".join(messages) + f"\n你的记忆有:\n{
                     '\n'.join(
                         [f'{m[0]}: {m[1]}' for m in self.memories],
                     )
@@ -65,10 +68,30 @@ class AIClient(Client):
             while True:
                 response = self.ai_model.response(prompt)
                 try:
-                    json.loads(response)
+                    data = json.loads(response)
                     break
                 except json.JSONDecodeError:
                     prompt = "不是有效的JSON，请重新生成。"
+            operations = data.get("operations", [])
+            server_ops = []
+            for op in operations:
+                if op["type"] in CLIENT_METHODS:
+                    if op["type"] == "get_memory":
+                        name = op.get("args")[0]
+                        memory = self.get_memories(name)
+                        response_t = json.dumps(
+                            {
+                                "name": memory[0],
+                                "description": memory[1],
+                                "content": memory[2],
+                            },
+                            ensure_ascii=False,
+                        )
+                    self.on_message(response_t)
+                else:
+                    server_ops.append(op)
+            data["operations"] = server_ops
+            response = json.dumps(data, ensure_ascii=False)
             self.sio.emit("message", response)
 
     def load_memories(self) -> list[tuple[str, str, str]]:
@@ -81,7 +104,7 @@ class AIClient(Client):
         memories: list[tuple[str, str, str]] = []
         for file in self.memories_path.glob("*.md"):
             print(f"Loading memory from {file}")
-            with open(file, encoding="utf-8") as f:
+            with open(file, encoding="utf-8-sig") as f:
                 r = f.read().strip()
                 match = re.match(
                     r"### ((?:.)*)\n## 简介\n\n((?:.+\n)*)\n## 正文\n\n((?:.+\n)*)", r
@@ -103,27 +126,58 @@ class AI:
             base_url=self.setting["base_url"],
         )
         self.messages: list[dict[str, str]] = []
+        self.total_prompt_tokens = 0
+        self.total_completion_tokens = 0
+        self.total_cached_tokens = 0
 
     def _load_setting(self) -> dict[str, str]:
         setting_path = Path("setting.json")
         if setting_path.exists():
-            with open(setting_path, encoding="utf-8") as f:
+            with open(setting_path, encoding="utf-8-sig") as f:
                 return cast("dict[str, str]", json.load(f))
         raise FileNotFoundError(f"Setting file not found: {setting_path}")
 
     def response(self, prompt: str) -> str:
         self.messages.append({"role": "user", "content": prompt})
-        response = self.client.chat.completions.create(
+        response = self.client.chat.completions.create(  # type: ignore[call-overload]
             model=self.setting["model"],
-            messages=self.messages,  # type: ignore[arg-type]
+            messages=self.messages,
             stream=True,
+            stream_options={"include_usage": True},
         )
         print(f"[AI] Prompt: {prompt}\nResponse: ", end="", flush=True)
         content = ""
         for chunk in response:
-            delta = chunk.choices[0].delta.content or ""  # type: ignore[union-attr]
+            if chunk.usage:
+                self.total_prompt_tokens += chunk.usage.prompt_tokens
+                self.total_completion_tokens += chunk.usage.completion_tokens
+                if (
+                    chunk.usage.prompt_tokens_details
+                    and chunk.usage.prompt_tokens_details.cached_tokens
+                ):
+                    self.total_cached_tokens += (
+                        chunk.usage.prompt_tokens_details.cached_tokens
+                    )
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content or ""
             content += delta
             if delta:
                 print(f"{delta}", end="", flush=True)
         self.messages.append({"role": "assistant", "content": content})
         return content
+
+    def print_usage(self) -> None:
+        total = self.total_prompt_tokens + self.total_completion_tokens
+        print(
+            f"Token usage: {self.total_prompt_tokens} prompt"
+            f" + {self.total_completion_tokens} completion"
+            f" = {total} total"
+        )
+        if self.total_cached_tokens:
+            uncached = self.total_prompt_tokens - self.total_cached_tokens
+            ratio = self.total_cached_tokens / self.total_prompt_tokens * 100
+            print(
+                f"  (cached: {self.total_cached_tokens} prompt,"
+                f" uncached: {uncached}, rate: {ratio:.1f}%)"
+            )

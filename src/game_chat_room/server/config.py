@@ -15,6 +15,7 @@ ALLOWED_OPERATIONS_COMMON = {
     "gesture",
     "leave_room",
     "status",
+    "get_my_role",
 }
 ALLOWED_OPERATIONS_ADMIN = ALLOWED_OPERATIONS_COMMON | {
     "kick_user",
@@ -25,6 +26,7 @@ ALLOWED_OPERATIONS_OWNER = ALLOWED_OPERATIONS_ADMIN | {
     "change_right",
     "close_room",
     "set_room_name",
+    "deal_cards",
 }
 
 RECORDS_DIR = "records"
@@ -40,4 +42,5 @@ MANAGER_METHODS = {
     "random",
     "get_room",
     "create_room",
+    "deal_cards",
 }

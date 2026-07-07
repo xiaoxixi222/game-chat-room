@@ -70,6 +70,11 @@ class RemovePlayerMessage(Message):
     reason: str | None = ""
 
 
+@dataclass
+class GetCardMessage(Message):
+    role: str = ""
+
+
 __all__ = [
     "Message",
     "SpeakMessage",
@@ -78,5 +83,6 @@ __all__ = [
     "CloseEyesMessage",
     "AddPlayerMessage",
     "RemovePlayerMessage",
+    "GetCardMessage",
     "MessageFeature",
 ]

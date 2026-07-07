@@ -10,6 +10,9 @@ import socketio
 from prompt_toolkit import prompt
 from prompt_toolkit.patch_stdout import patch_stdout
 
+CLIENT_METHODS: list[str] = [
+]
+
 
 class Client:
     def __init__(self) -> None:
@@ -25,7 +28,7 @@ class Client:
     def _load_setting(self) -> dict[str, str]:
         setting_path = Path("setting.json")
         if setting_path.exists():
-            with open(setting_path, encoding="utf-8") as f:
+            with open(setting_path, encoding="utf-8-sig") as f:
                 return cast("dict[str, str]", json.load(f))
         uid = uuid.uuid4().hex
         setting = {"id": uid, "name": uid}
@@ -67,6 +70,8 @@ class Client:
                 parts = line.split()
                 op_type = parts[0]
                 args = parts[1:] if len(parts) > 1 else []
+                if op_type in CLIENT_METHODS:
+                    continue
                 self.sio.emit(
                     "message",
                     json.dumps({"operations": [{"type": op_type, "args": args}]}),
