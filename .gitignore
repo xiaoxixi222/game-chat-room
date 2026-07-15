@@ -51,3 +51,4 @@ records/
 
 # Dashboard (Vue)
 dashboard/node_modules/
+src/game_chat_room/server/static/

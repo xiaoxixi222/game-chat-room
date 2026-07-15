@@ -1,5 +1,7 @@
-IP = "127.0.0.1"
-PORT = 9876
+import os
+
+IP = os.environ.get("SERVER_HOST", "127.0.0.1")
+PORT = int(os.environ.get("SERVER_PORT", "9876"))
 
 ALLOWED_OPERATIONS_BYSTANDER = {
     "random",

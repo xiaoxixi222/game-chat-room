@@ -1,9 +1,9 @@
 import json
+import os
 import re
 import threading
 from pathlib import Path
 from queue import Queue
-from typing import cast
 
 import openai
 
@@ -16,24 +16,21 @@ CLIENT_METHODS = [
 class AIClient(Client):
     def __init__(self) -> None:
         super().__init__()
-        self._load_setting()
-        if (
-            "base_url" not in self.setting
-            or "api_key" not in self.setting
-            or "model" not in self.setting
-            or "prompt" not in self.setting
-        ):
+        base_url = os.environ.get("OPENAI_BASE_URL", self.setting.get("base_url", ""))
+        api_key = os.environ.get("OPENAI_API_KEY", self.setting.get("api_key", ""))
+        model = os.environ.get("OPENAI_MODEL", self.setting.get("model", ""))
+        prompt = os.environ.get("AI_PROMPT", self.setting.get("prompt", ""))
+        if not base_url or not api_key or not model or not prompt:
             raise ValueError(
-                "Missing base_url or api_key or model or prompt in setting.json"
+                "Missing OPENAI_BASE_URL, OPENAI_API_KEY, OPENAI_MODEL, "
+                "or AI_PROMPT environment variables"
             )
         self.memories_path = Path("memories")
         self.memories = self.load_memories()
-        self.ai_model: AI = AI()
+        self.ai_model: AI = AI(base_url, api_key, model)
         self.queue: Queue[str] = Queue()
         self.timer: threading.Timer | None = threading.Timer(1.0, self.process_queue)
-        self.queue.put(
-            self.setting["prompt"] + f"基础信息:{self.get_memories('basic')[2]}\n",
-        )
+        self.queue.put(prompt + f"基础信息:{self.get_memories('basic')[2]}\n")
         self.sio.on("message", self.on_message)
 
     def run(self) -> None:
@@ -119,28 +116,18 @@ class AIClient(Client):
 
 
 class AI:
-    def __init__(self) -> None:
-        self.setting = self._load_setting()
-        self.client = openai.OpenAI(
-            api_key=self.setting["api_key"],
-            base_url=self.setting["base_url"],
-        )
+    def __init__(self, base_url: str, api_key: str, model: str) -> None:
+        self.client = openai.OpenAI(api_key=api_key, base_url=base_url)
+        self.model = model
         self.messages: list[dict[str, str]] = []
         self.total_prompt_tokens = 0
         self.total_completion_tokens = 0
         self.total_cached_tokens = 0
 
-    def _load_setting(self) -> dict[str, str]:
-        setting_path = Path("setting.json")
-        if setting_path.exists():
-            with open(setting_path, encoding="utf-8-sig") as f:
-                return cast("dict[str, str]", json.load(f))
-        raise FileNotFoundError(f"Setting file not found: {setting_path}")
-
     def response(self, prompt: str) -> str:
         self.messages.append({"role": "user", "content": prompt})
         response = self.client.chat.completions.create(  # type: ignore[call-overload]
-            model=self.setting["model"],
+            model=self.model,
             messages=self.messages,
             stream=True,
             stream_options={"include_usage": True},

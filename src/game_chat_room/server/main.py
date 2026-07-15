@@ -471,26 +471,10 @@ class Manager:
 
         @self.sio.event
         def dashboard(sid: str, data: Any = None) -> None:
-            rooms_data = []
-            for room in self.rooms.values():
-                players_data = []
-                for player in room.players:
-                    rights = room.get_player_rights(player)
-                    players_data.append({
-                        "name": player.name,
-                        "alias": player.alias,
-                        "client_id": player.client_id,
-                        "rights": rights.name,
-                        "is_open_eyes": player.is_open_eyes,
-                    })
-                rooms_data.append({
-                    "name": room.name,
-                    "player_count": len(room.players),
-                    "players": players_data,
-                })
+            result = self.get_dashboard_data()
             self.sio.emit(
                 "dashboard",
-                json.dumps(rooms_data, ensure_ascii=False),
+                json.dumps(result, ensure_ascii=False),
                 to=sid,
             )
 
@@ -514,7 +498,7 @@ class Manager:
         """
         return self.rooms.get(name)
 
-    def get_dashboard_data(self) -> list[dict[str, Any]]:
+    def get_dashboard_data(self) -> dict[str, Any]:
         rooms_data = []
         for room in self.rooms.values():
             players_data = []
@@ -532,7 +516,14 @@ class Manager:
                 "player_count": len(room.players),
                 "players": players_data,
             })
-        return rooms_data
+        dashboard_conns = sum(
+            1 for c in self.connections.values()
+            if getattr(c.player, "client_id", "").startswith("dashboard-")
+        )
+        return {
+            "rooms": rooms_data,
+            "connection_count": len(self.connections) - dashboard_conns,
+        }
 
     def get_all_rooms(self) -> list[Room]:
         """

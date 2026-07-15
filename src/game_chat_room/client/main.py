@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import uuid
 from pathlib import Path
@@ -20,22 +21,23 @@ class Client:
         self.sio = socketio.Client()
         self._disconnected = False
         self._register_events()
-        self.sio.connect(
-            "http://127.0.0.1:9876",
-            auth={"id": self.setting["id"], "name": self.setting["name"]},
+        server_url = os.environ.get(
+            "SERVER_URL",
+            self.setting.get("server_url", "http://127.0.0.1:9876"),
         )
+        auth = {
+            "id": os.environ.get("CLIENT_ID", self.setting.get("id", uuid.uuid4().hex)),
+            "name": os.environ.get("CLIENT_NAME", self.setting.get("name", "")),
+        }
+        self.sio.connect(server_url, auth=auth)
 
     def _load_setting(self) -> dict[str, str]:
         setting_path = Path("setting.json")
         if setting_path.exists():
             with open(setting_path, encoding="utf-8-sig") as f:
                 return cast("dict[str, str]", json.load(f))
-        uid = uuid.uuid4().hex
-        setting = {"id": uid, "name": uid}
-        with open(setting_path, "w", encoding="utf-8") as f:
-            json.dump(setting, f, indent=2)
-        print(f"[info] auto-generated setting.json: id/name = {uid}")
-        return setting
+        print("[info] no setting.json found, using env vars or auto-generated values")
+        return {}
 
     def _register_events(self) -> None:
         @self.sio.on("message")

@@ -92,7 +92,9 @@ function refresh() {
 
 function onDashboard(data) {
   try {
-    rooms.value = typeof data === 'string' ? JSON.parse(data) : data
+    const d = typeof data === 'string' ? JSON.parse(data) : data
+    rooms.value = d.rooms || d
+    connectionCount.value = d.connection_count ?? 0
   } catch {
     console.error('Failed to parse dashboard data')
   }
@@ -102,11 +104,11 @@ onMounted(() => {
   const opts = {}
   const sid = localStorage.getItem('dashboard_client_id')
   if (sid) {
-    opts.auth = { id: sid }
+    opts.auth = { id: sid, role: 'dashboard' }
   } else {
     const id = 'dashboard-' + Date.now()
     localStorage.setItem('dashboard_client_id', id)
-    opts.auth = { id, name: 'Dashboard' }
+    opts.auth = { id, name: 'Dashboard', role: 'dashboard' }
   }
 
   socket = io(opts)
