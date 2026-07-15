@@ -227,6 +227,11 @@ class Connection:
                     self.player.append_sign(
                         Sign("info", list(self.manager.rooms.keys()), f"{op_type}_{i}")
                     )
+                elif op_type == "get_dashboard":
+                    rooms_data = self.manager.get_dashboard_data()
+                    self.player.append_sign(
+                        Sign("info", rooms_data, f"{op_type}_{i}")
+                    )
                 elif op_type == "create_room":
                     room = self.manager.create_room(args[0] if args else "")
                     self.manager.join_room(self.player, room.name)
@@ -392,7 +397,12 @@ class Manager:
 
     def init_socketio(self) -> None:
         self.sio = socketio.Server(cors_allowed_origins="*")
-        self.app = socketio.WSGIApp(self.sio)
+        static_dir = os.path.join(os.path.dirname(__file__), "static")
+        static_files: dict[str, Any] = {
+            "/": os.path.join(static_dir, "index.html"),
+            "/assets": os.path.join(static_dir, "assets"),
+        }
+        self.app = socketio.WSGIApp(self.sio, static_files=static_files)
 
         @self.sio.event
         def connect(
@@ -460,6 +470,31 @@ class Manager:
             conn.handler(data_dict)
 
         @self.sio.event
+        def dashboard(sid: str, data: Any = None) -> None:
+            rooms_data = []
+            for room in self.rooms.values():
+                players_data = []
+                for player in room.players:
+                    rights = room.get_player_rights(player)
+                    players_data.append({
+                        "name": player.name,
+                        "alias": player.alias,
+                        "client_id": player.client_id,
+                        "rights": rights.name,
+                        "is_open_eyes": player.is_open_eyes,
+                    })
+                rooms_data.append({
+                    "name": room.name,
+                    "player_count": len(room.players),
+                    "players": players_data,
+                })
+            self.sio.emit(
+                "dashboard",
+                json.dumps(rooms_data, ensure_ascii=False),
+                to=sid,
+            )
+
+        @self.sio.event
         def error(sid: str, data: Any) -> None:
             manager_logger.error(f"Error from {sid}: {data}")
 
@@ -478,6 +513,26 @@ class Manager:
         获取房间
         """
         return self.rooms.get(name)
+
+    def get_dashboard_data(self) -> list[dict[str, Any]]:
+        rooms_data = []
+        for room in self.rooms.values():
+            players_data = []
+            for player in room.players:
+                rights = room.get_player_rights(player)
+                players_data.append({
+                    "name": player.name,
+                    "alias": player.alias,
+                    "client_id": player.client_id,
+                    "rights": rights.name,
+                    "is_open_eyes": player.is_open_eyes,
+                })
+            rooms_data.append({
+                "name": room.name,
+                "player_count": len(room.players),
+                "players": players_data,
+            })
+        return rooms_data
 
     def get_all_rooms(self) -> list[Room]:
         """

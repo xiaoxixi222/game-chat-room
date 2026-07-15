@@ -48,3 +48,6 @@ logs/
 
 # game records
 records/
+
+# Dashboard (Vue)
+dashboard/node_modules/

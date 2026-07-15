@@ -7,6 +7,7 @@ ALLOWED_OPERATIONS_BYSTANDER = {
     "get_room",
     "create_room",
     "status",
+    "get_dashboard",
 }
 ALLOWED_OPERATIONS_COMMON = {
     "open_eyes",
@@ -43,4 +44,5 @@ MANAGER_METHODS = {
     "get_room",
     "create_room",
     "deal_cards",
+    "get_dashboard",
 }
