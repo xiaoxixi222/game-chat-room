@@ -40,6 +40,7 @@
           <thead>
             <tr>
               <th>玩家名</th>
+              <th>角色</th>
               <th>别名</th>
               <th>权限</th>
               <th>睁眼状态</th>
@@ -48,6 +49,10 @@
           <tbody>
             <tr v-for="player in room.players" :key="player.client_id">
               <td>{{ player.name }}</td>
+              <td>
+                <span v-if="player.role" class="role-badge">{{ player.role }}</span>
+                <span v-else class="role-none">-</span>
+              </td>
               <td>{{ player.alias || '-' }}</td>
               <td>
                 <span :class="'rights-badge rights-' + player.rights.toLowerCase()">
@@ -310,6 +315,20 @@ tr:last-child td {
 
 tr:hover td {
   background: #1a2332;
+}
+
+.role-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #8b5cf622;
+  color: #a78bfa;
+  border: 1px solid #8b5cf644;
+  font-weight: 500;
+}
+
+.role-none {
+  color: #475569;
 }
 
 .rights-badge {

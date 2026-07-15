@@ -510,6 +510,7 @@ class Manager:
                     "client_id": player.client_id,
                     "rights": rights.name,
                     "is_open_eyes": player.is_open_eyes,
+                    "role": room.roles.get(player.name),
                 })
             rooms_data.append({
                 "name": room.name,
