@@ -4,6 +4,7 @@ WORKDIR /app
 # Copy project config and source
 COPY pyproject.toml README.md ./
 COPY src/ src/
+COPY src/game_chat_room/ai_client/memories /app/memories
 
 # Install runtime dependencies
 RUN pip install --no-cache-dir -e .
